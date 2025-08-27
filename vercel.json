@@ -1,24 +1,4 @@
-{
-  "version": 2,
-  "builds": [
-    {
-      "src": "api/index.py",
-      "use": "@vercel/python"
-    },
-    {
-      "src": "public/**",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "auth.html",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "auth.css",
-      "use": "@vercel/static"
-    }
-  ],
-  "routes": [
+"routes": [
     {
       "src": "/api/(.*)",
       "dest": "/api/index.py"
@@ -36,8 +16,7 @@
       "dest": "/auth.css"
     },
     {
-      "src": "/(.*)",
+      "src": "/public/(.*)",
       "dest": "/public/$1"
     }
-  ]
-}
+]
