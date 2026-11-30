@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cream">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockXpert — Index Overview</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+    <link rel="stylesheet" href="/style.css?v=5">
+    <style>
+        .idx-wrap {
+            max-width: 1280px;
+            margin: 1.5rem auto;
+            padding: 0 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .constituents-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+            gap: 0.85rem;
+        }
+        .const-card {
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 0.85rem 1rem;
+            text-decoration: none;
+            color: inherit;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            transition: border-color 0.15s ease, transform 0.12s ease;
+        }
+        .const-card:hover {
+            border-color: var(--brand-primary);
+            transform: translateY(-2px);
+        }
+        .const-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .const-sym { font-weight: 700; font-size: 0.95rem; }
+        .const-name {
+            font-size: 0.78rem;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .const-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 0.25rem;
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-mark">SX</div>
+                <div class="brand-text">
+                    <span class="brand-name">StockXpert</span>
+                    <span class="brand-sub">Index &amp; Constituents</span>
+                </div>
+            </div>
+            <div class="topbar-actions">
+                <a href="/" class="btn-outline btn-sm" style="text-decoration:none;">← Back to Terminal</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="idx-wrap">
+        <section class="card hero-card">
+            <div class="hero-left">
+                <div class="hero-badges">
+                    <span class="ticker-badge mono" id="idx-symbol">--</span>
+                    <span class="exchange-badge" id="idx-exchange">NSE</span>
+                </div>
+                <h1 class="hero-company-name" id="idx-name">Loading Index...</h1>
+                <p class="company-summary" id="idx-desc" style="margin-top:0.4rem;max-width:720px;"></p>
+            </div>
+            <div class="hero-right">
+                <div class="hero-price-block">
+                    <div class="hero-price mono" id="idx-price">--</div>
+                    <div class="hero-change mono" id="idx-change">--</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head-inline">
+                <h2>1-Year Index Performance</h2>
+                <span class="mono card-subtitle" id="idx-52w">52W Range: --</span>
+            </div>
+            <div id="idx-chart" class="tv-chart-main" style="height:360px;"></div>
+        </section>
+
+        <section class="card">
+            <div class="card-head-inline">
+                <h2>Key Constituent Stocks</h2>
+                <span class="card-subtitle">Click any stock to open full analysis in Terminal</span>
+            </div>
+            <div id="constituents-grid" class="constituents-grid">
+                <div class="empty-state">Loading constituent stocks...</div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const theme = localStorage.getItem('stockxpert_theme') || 'cream';
+            document.documentElement.setAttribute('data-theme', theme);
+            const isDark = theme === 'charcoal';
+
+            const params = new URLSearchParams(window.location.search);
+            const symbol = params.get('symbol') || '^NSEI';
+
+            try {
+                const resp = await fetch(`/api/index-detail/${encodeURIComponent(symbol)}`);
+                if (!resp.ok) throw new Error('Failed to load index details');
+                const data = await resp.json();
+
+                document.title = `${data.name} — StockXpert`;
+                document.getElementById('idx-symbol').textContent = data.symbol;
+                document.getElementById('idx-exchange').textContent = data.exchange;
+                document.getElementById('idx-name').textContent = data.name;
+                document.getElementById('idx-desc').textContent = data.description;
+
+                const q = data.quote || {};
+                const isUp = (q.changePct ?? 0) >= 0;
+                const sign = isUp ? '+' : '';
+                document.getElementById('idx-price').textContent = q.price != null ? q.price.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '--';
+                const chgEl = document.getElementById('idx-change');
+                chgEl.textContent = q.change != null ? `${sign}${q.change.toFixed(2)} (${sign}${q.changePct.toFixed(2)}%)` : '--';
+                chgEl.className = `hero-change mono ${isUp ? 'up' : 'down'}`;
+
+                if (data.fiftyTwoWeekLow != null && data.fiftyTwoWeekHigh != null) {
+                    document.getElementById('idx-52w').textContent = `52W: ${data.fiftyTwoWeekLow.toLocaleString('en-IN')} – ${data.fiftyTwoWeekHigh.toLocaleString('en-IN')}`;
+                }
+
+                // Chart
+                const chartDiv = document.getElementById('idx-chart');
+                const chart = LightweightCharts.createChart(chartDiv, {
+                    width: chartDiv.clientWidth,
+                    height: 360,
+                    layout: {
+                        background: { type: 'solid', color: isDark ? '#1b1b19' : '#ffffff' },
+                        textColor: isDark ? '#a8a298' : '#5c564e',
+                        fontFamily: "'JetBrains Mono', monospace",
+                    },
+                    grid: {
+                        vertLines: { color: isDark ? '#2a2925' : '#efeae0' },
+                        horzLines: { color: isDark ? '#2a2925' : '#efeae0' },
+                    },
+                    handleScroll: { mouseWheel: false, pressedMouseMove: true },
+                    handleScale: { mouseWheel: false, pinch: true },
+                });
+                const area = chart.addAreaSeries({
+                    lineColor: isDark ? '#22c55e' : '#14532d',
+                    topColor: isDark ? 'rgba(34,197,94,0.28)' : 'rgba(20,83,45,0.22)',
+                    bottomColor: 'rgba(20,83,45,0)',
+                    lineWidth: 2,
+                });
+                area.setData((data.history || []).map(d => ({ time: d.Date, value: d.Close })));
+                chart.timeScale().fitContent();
+                window.addEventListener('resize', () => chart.applyOptions({ width: chartDiv.clientWidth }));
+
+                // Constituents
+                const grid = document.getElementById('constituents-grid');
+                grid.innerHTML = (data.constituents || []).map(c => {
+                    const up = (c.changePct ?? 0) >= 0;
+                    const s = up ? '+' : '';
+                    return `
+                    <a class="const-card" href="/?symbol=${encodeURIComponent(c.symbol)}">
+                        <div class="const-top">
+                            <span class="const-sym mono">${c.symbol}</span>
+                            <span class="search-opt-sector">${c.sector}</span>
+                        </div>
+                        <span class="const-name">${c.name}</span>
+                        <div class="const-bottom">
+                            <strong class="mono">${c.price != null ? '₹' + c.price.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '--'}</strong>
+                            <span class="mono ${up ? 'bull' : 'bear'}">${c.changePct != null ? `${s}${c.changePct.toFixed(2)}%` : '--'}</span>
+                        </div>
+                    </a>`;
+                }).join('');
+            } catch (err) {
+                document.getElementById('idx-name').textContent = 'Error loading index';
+                document.getElementById('constituents-grid').innerHTML = `<div class="empty-state">${err.message}</div>`;
+            }
+        });
+    </script>
+</body>
+</html>

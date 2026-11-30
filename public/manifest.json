@@ -1,0 +1,18 @@
+{
+  "name": "StockXpert — Indian Equity Terminal",
+  "short_name": "StockXpert",
+  "description": "Real-time Indian stock analysis, intraday charts, portfolio tracker, and market screener.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f4ee",
+  "theme_color": "#14532d",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

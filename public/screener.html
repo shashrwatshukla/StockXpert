@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cream">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockXpert — Market Screener</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css?v=9">
+    <style>
+        .scr-wrap {
+            max-width: 1320px;
+            margin: 1.5rem auto;
+            padding: 0 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .scr-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        .scr-table-wrap {
+            overflow-x: auto;
+        }
+        .scr-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+        .scr-table th,
+        .scr-table td {
+            text-align: left;
+            padding: 0.75rem 0.85rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .scr-table th {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .scr-table tr:hover td {
+            background: var(--bg-subtle);
+        }
+        .scr-table td.num,
+        .scr-table th.num {
+            text-align: right;
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-mark">SX</div>
+                <div class="brand-text">
+                    <span class="brand-name">StockXpert</span>
+                    <span class="brand-sub">NSE Market Screener</span>
+                </div>
+            </div>
+            <div class="topbar-actions">
+                <a href="/" class="btn-outline btn-sm" style="text-decoration:none;">← Back to Terminal</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="scr-wrap">
+        <section class="card">
+            <div class="scr-controls">
+                <div class="toolbar-group" id="scr-tabs">
+                    <button class="pill-btn active" data-filter="all">All Bellwethers</button>
+                    <button class="pill-btn" data-filter="gainers">Top Gainers</button>
+                    <button class="pill-btn" data-filter="losers">Top Losers</button>
+                </div>
+                <div class="toolbar-group">
+                    <select id="scr-sector" class="compact-select" aria-label="Sector filter">
+                        <option value="ALL">All Sectors</option>
+                    </select>
+                    <input type="text" id="scr-search" class="compact-input" style="width:180px;text-transform:none;" placeholder="Filter symbol or name...">
+                </div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="scr-table-wrap">
+                <table class="scr-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Company</th>
+                            <th>Sector</th>
+                            <th class="num">LTP (₹)</th>
+                            <th class="num">Change (₹)</th>
+                            <th class="num">Change %</th>
+                            <th class="num">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scr-tbody">
+                        <tr><td colspan="7" class="empty-state">Scanning NSE market movers...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const theme = localStorage.getItem('stockxpert_theme') || 'cream';
+            document.documentElement.setAttribute('data-theme', theme);
+
+            let stocks = [];
+            let filterMode = 'all';
+            const tbody = document.getElementById('scr-tbody');
+            const sectorSel = document.getElementById('scr-sector');
+            const searchInp = document.getElementById('scr-search');
+
+            const render = () => {
+                const q = searchInp.value.trim().toLowerCase();
+                const sec = sectorSel.value;
+                let list = stocks.filter((s) => {
+                    if (sec !== 'ALL' && s.sector !== sec) return false;
+                    if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q)) return false;
+                    return true;
+                });
+
+                if (filterMode === 'gainers') {
+                    list = list.filter((s) => (s.changePct ?? 0) >= 0).sort((a, b) => (b.changePct ?? 0) - (a.changePct ?? 0));
+                } else if (filterMode === 'losers') {
+                    list = list.filter((s) => (s.changePct ?? 0) < 0).sort((a, b) => (a.changePct ?? 0) - (b.changePct ?? 0));
+                }
+
+                if (!list.length) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No matching stocks found.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = list.map((s) => {
+                    const up = (s.changePct ?? 0) >= 0;
+                    const sign = up ? '+' : '';
+                    return `
+                    <tr>
+                        <td><strong class="mono">${s.symbol}</strong></td>
+                        <td>${s.name}</td>
+                        <td><span class="search-opt-sector">${s.sector}</span></td>
+                        <td class="num mono">${s.price != null ? '₹' + s.price.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '--'}</td>
+                        <td class="num mono ${up ? 'bull' : 'bear'}">${s.change != null ? `${sign}${s.change.toFixed(2)}` : '--'}</td>
+                        <td class="num mono ${up ? 'bull' : 'bear'}">${s.changePct != null ? `${sign}${s.changePct.toFixed(2)}%` : '--'}</td>
+                        <td class="num"><a href="/?symbol=${encodeURIComponent(s.symbol)}" class="btn-outline btn-xs" style="text-decoration:none;">Analyze →</a></td>
+                    </tr>`;
+                }).join('');
+            };
+
+            document.getElementById('scr-tabs').addEventListener('click', (e) => {
+                const btn = e.target.closest('.pill-btn');
+                if (!btn) return;
+                document.querySelectorAll('#scr-tabs .pill-btn').forEach((b) => b.classList.remove('active'));
+                btn.classList.add('active');
+                filterMode = btn.dataset.filter;
+                render();
+            });
+            sectorSel.addEventListener('change', render);
+            searchInp.addEventListener('input', render);
+
+            try {
+                const resp = await fetch('/api/screener');
+                const data = await resp.json();
+                stocks = data.stocks || [];
+                const sectors = [...new Set(stocks.map((s) => s.sector))].sort();
+                sectors.forEach((sec) => {
+                    const opt = document.createElement('option');
+                    opt.value = sec;
+                    opt.textContent = sec;
+                    sectorSel.appendChild(opt);
+                });
+                render();
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Failed to load screener: ${err.message}</td></tr>`;
+            }
+        });
+    </script>
+</body>
+</html>

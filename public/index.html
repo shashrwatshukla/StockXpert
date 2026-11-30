@@ -1,160 +1,482 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="cream">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StockXpert | A Stock Analysis</title>
+    <meta name="theme-color" content="#14532d">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <title>StockXpert — Indian Equity Terminal</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tsparticles/engine@3/tsparticles.engine.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tsparticles/slim@3/tsparticles.slim.min.js"></script>
-    <link rel="stylesheet" href="/style.css">
-    <script src="/script.js" defer></script>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+    <link rel="stylesheet" href="/style.css?v=12">
+    <script src="/script.js?v=12" defer></script>
 </head>
 <body>
-    <div id="tsparticles"></div>
-
-    <div class="main-grid">
-        <header class="main-header">
-            <h1 class="header-title">STOCKXPERT</h1>
-            <div class="stock-selector-wrapper">
-                <select id="stock-select" class="select-box"></select>
+    <!-- Top Market Indices Strip -->
+    <div class="market-strip" id="market-strip">
+        <div class="market-strip-inner">
+            <div class="market-badge-label">NSE / BSE LIVE</div>
+            <div class="indices-row" id="indices-row">
+                <div class="index-pill skeleton-pill">Loading indices...</div>
             </div>
-        </header>
+        </div>
+    </div>
 
-        <aside class="sidebar" id="portfolio-section">
-            <div class="portfolio-header">
-                <h2 class="sidebar-title">Portfolio</h2>
-                <button id="toggle-portfolio" class="btn-icon">▼</button>
-            </div>
-            <div class="portfolio-content">
-                <div class="portfolio-input-area">
-                    <textarea id="portfolio-input" rows="2" placeholder="SYMBOL:QTY, SYMBOL:QTY"></textarea>
-                    <button id="save-portfolio-btn" class="btn">Save</button>
+    <!-- Sticky Header -->
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <div class="brand-mark" aria-hidden="true">SX</div>
+                <div class="brand-text">
+                    <span class="brand-name">StockXpert</span>
+                    <span class="brand-sub">Indian Equity Terminal</span>
                 </div>
-                <div id="portfolio-list" class="portfolio-list"></div>
-                <div class="portfolio-summary">
-                    <h3>Total Value</h3>
-                    <p id="portfolio-total-value">₹0.00</p>
+            </div>
+
+            <!-- Searchable Stock Combobox -->
+            <div class="search-combobox" id="search-combobox">
+                <div class="search-input-wrap">
+                    <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.3-4.3"></path>
+                    </svg>
+                    <input
+                        type="text"
+                        id="stock-search-input"
+                        placeholder="Search NSE stocks (e.g. RELIANCE, TCS, HDFCBANK)..."
+                        autocomplete="off"
+                        aria-label="Search NSE stocks"
+                    >
+                    <kbd class="search-kbd">/</kbd>
+                </div>
+                <div class="search-dropdown" id="search-dropdown" hidden></div>
+            </div>
+
+            <div class="topbar-actions">
+                <a href="/screener.html" class="btn-outline btn-sm" style="text-decoration:none;">Screener</a>
+                <div class="live-clock-pill mono" id="live-clock-pill" title="Current Date & Time (IST)">
+                    <span id="clock-date">--</span>
+                    <span class="clock-sep">&middot;</span>
+                    <strong id="clock-time">--:--:--</strong>
+                </div>
+                <span id="market-status-badge" class="market-status-pill" title="NSE Trading Hours: Mon-Fri 09:15–15:30 IST">--</span>
+                <button id="theme-toggle-btn" class="btn-outline" title="Switch Cream / Charcoal Theme" aria-label="Toggle theme">
+                    <span id="theme-icon">☾</span>
+                    <span id="theme-label">Charcoal</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+        <!-- Left Sidebar: Portfolio & Watchlist -->
+        <aside class="sidebar">
+            <div class="sidebar-card">
+                <div class="sidebar-tabs" role="tablist">
+                    <button class="sidebar-tab active" data-tab="portfolio" role="tab" aria-selected="true">Portfolio</button>
+                    <button class="sidebar-tab" data-tab="watchlist" role="tab" aria-selected="false">Watchlist <span id="watchlist-count" class="tab-count">0</span></button>
+                    <button class="sidebar-tab" data-tab="alerts" role="tab" aria-selected="false">Alerts <span id="alerts-count" class="tab-count">0</span></button>
+                </div>
+
+                <!-- Portfolio Panel -->
+                <div id="panel-portfolio" class="sidebar-panel active">
+                    <div class="portfolio-summary-card">
+                        <div class="summary-row">
+                            <span class="summary-label">Current Value</span>
+                            <span class="summary-value mono" id="portfolio-total-value">₹0.00</span>
+                        </div>
+                        <div class="summary-split">
+                            <div>
+                                <span class="summary-sub-label">Invested</span>
+                                <span class="summary-sub-val mono" id="portfolio-invested-value">₹0.00</span>
+                            </div>
+                            <div class="text-right">
+                                <span class="summary-sub-label">Total P&amp;L</span>
+                                <span class="summary-sub-val mono" id="portfolio-total-pnl">₹0.00 (0.00%)</span>
+                            </div>
+                        </div>
+                        <div class="allocation-bar" id="allocation-bar" title="Portfolio allocation"></div>
+                    </div>
+
+                    <div class="portfolio-actions-row">
+                        <button id="open-add-holding-btn" class="btn-primary btn-sm">+ Add Holding</button>
+                        <div class="portfolio-io-btns">
+                            <button id="export-portfolio-btn" class="btn-ghost btn-xs" title="Export JSON">Export</button>
+                            <label class="btn-ghost btn-xs" title="Import JSON">
+                                Import
+                                <input type="file" id="import-portfolio-input" accept=".json" hidden>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="portfolio-list" class="holdings-list"></div>
+                </div>
+
+                <!-- Watchlist Panel -->
+                <div id="panel-watchlist" class="sidebar-panel" hidden>
+                    <p class="panel-hint">Star any stock to pin it here for one-click switching.</p>
+                    <div id="watchlist-items" class="holdings-list"></div>
+                </div>
+
+                <!-- Price Alerts Panel -->
+                <div id="panel-alerts" class="sidebar-panel" hidden>
+                    <form id="add-alert-form" class="alert-form-inline">
+                        <div class="alert-form-row">
+                            <input type="text" id="alert-symbol-input" placeholder="SYMBOL" required>
+                            <select id="alert-cond-select" aria-label="Condition">
+                                <option value="above">Above ≥</option>
+                                <option value="below">Below ≤</option>
+                            </select>
+                        </div>
+                        <div class="alert-form-row">
+                            <input type="number" id="alert-price-input" step="0.01" min="0.01" placeholder="Target ₹" required>
+                            <button type="submit" class="btn-primary btn-xs">+ Set Alert</button>
+                        </div>
+                    </form>
+                    <div id="alerts-list" class="holdings-list"></div>
                 </div>
             </div>
         </aside>
 
-        <main class="main-content">
-            <div class="controls-bar card">
-                <div class="control-group">
-                    <label>Date Range</label>
-                    <div class="button-group" id="range-buttons">
-                        <button class="btn-range active" data-range="1d">1D</button>
-                        <button class="btn-range" data-range="5d">5D</button>
-                        <button class="btn-range" data-range="1m">1M</button>
-                        <button class="btn-range" data-range="6m">6M</button>
-                        <button class="btn-range" data-range="1y">1Y</button>
-                        <button class="btn-range" data-range="5y">5Y</button>
-                        <button class="btn-range" data-range="max">MAX</button>
+        <!-- Main Analytical Content -->
+        <main class="main-panel">
+            <div id="message-box" class="alert-banner" hidden></div>
+
+            <!-- Stock Hero Header -->
+            <section class="card hero-card" id="hero-card">
+                <div class="hero-left">
+                    <div class="hero-badges">
+                        <span class="ticker-badge mono" id="hero-symbol">RELIANCE</span>
+                        <span class="sector-badge" id="hero-sector">Energy</span>
+                        <span class="exchange-badge">NSE</span>
+                    </div>
+                    <h1 class="hero-company-name" id="hero-company-name">Reliance Industries Ltd.</h1>
+                </div>
+
+                <div class="hero-right">
+                    <div class="hero-price-block">
+                        <div class="hero-price mono" id="hero-price">--</div>
+                        <div class="hero-change mono" id="hero-change">--</div>
+                    </div>
+                    <div class="hero-btn-group">
+                        <button id="star-stock-btn" class="btn-outline btn-sm" title="Add to Watchlist">☆ Watchlist</button>
+                        <button id="quick-alert-btn" class="btn-outline btn-sm" title="Set Price Alert">🔔 Alert</button>
+                        <button id="quick-buy-btn" class="btn-primary btn-sm">+ Add to Portfolio</button>
                     </div>
                 </div>
-                <div class="control-group">
-                    <label for="start-date">Start</label>
-                    <input type="date" id="start-date" class="date-input">
-                </div>
-                <div class="control-group">
-                    <label for="end-date">End</label>
-                    <input type="date" id="end-date" class="date-input">
-                </div>
-                <div class="control-group">
-                    <label for="chart-type">Chart</label>
-                    <select id="chart-type" class="select-box">
-                        <option value="Candlestick">Candlestick</option>
-                        <option value="Line">Line</option>
-                        <option value="Area">Area</option>
-                    </select>
-                </div>
-            </div>
+            </section>
 
-            <div id="message-box" class="message-box" style="display: none;"></div>
-            <div id="loading-indicator" class="loading-indicator" style="display: none;">
-                <div class="spinner"></div>
-                <p>Loading <span id="loading-ticker-symbol"></span>...</p>
-            </div>
+            <!-- Chart Controls & Main Chart Card -->
+            <section class="card chart-card">
+                <div class="chart-toolbar">
+                    <div class="toolbar-group" id="range-buttons">
+                        <button class="pill-btn" data-range="1d" title="Today (5m intraday)">1D</button>
+                        <button class="pill-btn" data-range="5d" title="5 Days (15m intraday)">5D</button>
+                        <button class="pill-btn" data-range="15d" title="15 Days (1h intraday)">15D</button>
+                        <button class="pill-btn" data-range="1m">1M</button>
+                        <button class="pill-btn" data-range="3m">3M</button>
+                        <button class="pill-btn" data-range="6m">6M</button>
+                        <button class="pill-btn active" data-range="1y">1Y</button>
+                        <button class="pill-btn" data-range="3y">3Y</button>
+                        <button class="pill-btn" data-range="5y">5Y</button>
+                        <button class="pill-btn" data-range="max">MAX</button>
+                    </div>
 
-            <div id="charts-container" style="display: none;">
+                    <div class="toolbar-group">
+                        <label class="toggle-chip"><input type="checkbox" id="toggle-sma20" checked><span>SMA 20</span></label>
+                        <label class="toggle-chip"><input type="checkbox" id="toggle-sma50"><span>SMA 50</span></label>
+                        <label class="toggle-chip"><input type="checkbox" id="toggle-bb"><span>Bollinger</span></label>
+                    </div>
+
+                    <div class="toolbar-group">
+                        <select id="chart-type" class="compact-select" aria-label="Chart Type">
+                            <option value="Candlestick">Candlestick</option>
+                            <option value="Line">Line</option>
+                            <option value="Area">Area</option>
+                        </select>
+                        <input type="date" id="start-date" class="compact-date" aria-label="Start Date">
+                        <input type="date" id="end-date" class="compact-date" aria-label="End Date">
+                    </div>
+                </div>
+
+                <!-- Compare Mode & Individual Chart Actions -->
+                <div class="chart-subbar">
+                    <div class="compare-group">
+                        <span class="subbar-label">Compare (% Return):</span>
+                        <button id="compare-nifty-btn" class="pill-btn btn-xs" title="Compare against NIFTY 50">+ NIFTY 50</button>
+                        <form id="compare-form" class="compare-form">
+                            <input type="text" id="compare-input" class="compact-input" placeholder="e.g. TCS" aria-label="Compare symbol">
+                            <button type="submit" class="pill-btn btn-xs">Compare</button>
+                        </form>
+                        <button id="compare-clear-btn" class="btn-ghost btn-xs" hidden>✕ Clear <span id="compare-active-label"></span></button>
+                    </div>
+
+                    <div class="chart-actions" data-chart-target="main">
+                        <div class="draw-dropdown-wrap" id="draw-dropdown-wrap">
+                            <button type="button" id="draw-dropdown-btn" class="draw-btn" title="Professional Chart Drawing Tools">
+                                <span id="active-draw-label">⌖ Pointer</span> ▾
+                            </button>
+                            <div class="draw-menu" id="draw-menu" hidden>
+                                <button type="button" class="draw-menu-item active" data-tool="pointer"><span>⌖ Pointer (Inspect)</span></button>
+                                <button type="button" class="draw-menu-item" data-tool="hline"><span>― Horizontal Line (S/R)</span><small>1 click</small></button>
+                                <button type="button" class="draw-menu-item" data-tool="vline"><span>│ Vertical Date Marker</span><small>1 click</small></button>
+                                <button type="button" class="draw-menu-item" data-tool="trendline"><span>╱ Trendline</span><small>2 clicks</small></button>
+                                <button type="button" class="draw-menu-item" data-tool="ray"><span>⟋ Extended Ray</span><small>2 clicks</small></button>
+                                <button type="button" class="draw-menu-item" data-tool="fib"><span>≡ Fib Retracement</span><small>2 clicks</small></button>
+                                <button type="button" class="draw-menu-item" data-tool="range"><span>↕ Price Target / Range</span><small>2 clicks</small></button>
+                                <div class="draw-menu-divider"></div>
+                                <button type="button" class="draw-menu-item" data-tool="undo"><span>↶ Undo Last Drawing</span></button>
+                                <button type="button" class="draw-menu-item danger" data-tool="clear"><span>⌫ Clear All Drawings</span></button>
+                            </div>
+                        </div>
+                        <button class="chart-act-btn" data-act="zoom-out" title="Zoom Out">−</button>
+                        <button class="chart-act-btn" data-act="zoom-in" title="Zoom In">+</button>
+                        <button class="chart-act-btn" data-act="reset" title="Reset View">⟲</button>
+                        <button class="chart-act-btn" data-act="expand" title="Maximize Chart">⤢</button>
+                    </div>
+                </div>
+
+                <!-- Active Editable Drawings Bar -->
+                <div class="active-drawings-bar" id="active-drawings-bar" hidden></div>
+
+                <!-- OHLCV Crosshair Readout -->
+                <div class="ohlcv-bar mono" id="ohlcv-bar">
+                    <span>O <strong id="ohlc-o">--</strong></span>
+                    <span>H <strong id="ohlc-h">--</strong></span>
+                    <span>L <strong id="ohlc-l">--</strong></span>
+                    <span>C <strong id="ohlc-c">--</strong></span>
+                    <span>Vol <strong id="ohlc-v">--</strong></span>
+                </div>
+
+                <div id="loading-indicator" class="loading-overlay" hidden>
+                    <div class="spinner"></div>
+                    <span>Fetching <strong id="loading-ticker-symbol"></strong> market data...</span>
+                </div>
+
+                <div id="main-chart" class="tv-chart-main"></div>
+            </section>
+
+            <!-- Secondary Technical Oscillators -->
+            <section class="oscillators-grid">
                 <div class="card">
-                    <div class="card-header">
-                        <h2 id="main-chart-title">Price Analysis</h2>
+                    <div class="card-head-inline">
+                        <div>
+                            <h2>RSI (14)</h2>
+                            <span class="card-subtitle">Overbought 70 / Oversold 30</span>
+                        </div>
+                        <div class="chart-actions" data-chart-target="rsi">
+                            <button class="chart-act-btn" data-act="zoom-out" title="Zoom Out">−</button>
+                            <button class="chart-act-btn" data-act="zoom-in" title="Zoom In">+</button>
+                            <button class="chart-act-btn" data-act="reset" title="Reset View">⟲</button>
+                            <button class="chart-act-btn" data-act="expand" title="Maximize RSI Chart">⤢</button>
+                        </div>
                     </div>
-                    <div id="main-chart" class="plot-container"></div>
+                    <div id="rsi-chart" class="tv-chart-sub"></div>
                 </div>
-                
-                <div class="secondary-charts-grid">
-                    <div class="card">
-                        <div class="card-header"><h2>Volume</h2></div>
-                        <div id="volume-chart" class="plot-container small"></div>
-                    </div>
-                    <div class="card">
-                        <div class="card-header"><h2>MACD</h2></div>
-                        <div id="macd-chart" class="plot-container small"></div>
-                    </div>
-                    <div class="card">
-                        <div class="card-header"><h2>RSI (14)</h2></div>
-                        <div id="rsi-chart" class="plot-container small"></div>
-                    </div>
-                    <div class="card">
-                        <div class="card-header"><h2>ATR</h2></div>
-                        <div id="atr-chart" class="plot-container small"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div id="info-container" style="display: none;">
                 <div class="card">
-                    <div class="card-header">
-                        <h2 id="company-name">Company Information</h2>
+                    <div class="card-head-inline">
+                        <div>
+                            <h2>MACD (12, 26, 9)</h2>
+                            <span class="card-subtitle">Momentum &amp; Signal</span>
+                        </div>
+                        <div class="chart-actions" data-chart-target="macd">
+                            <button class="chart-act-btn" data-act="zoom-out" title="Zoom Out">−</button>
+                            <button class="chart-act-btn" data-act="zoom-in" title="Zoom In">+</button>
+                            <button class="chart-act-btn" data-act="reset" title="Reset View">⟲</button>
+                            <button class="chart-act-btn" data-act="expand" title="Maximize MACD Chart">⤢</button>
+                        </div>
                     </div>
-                    <div class="info-grid">
-                        <div class="info-item"><span>Symbol</span><p id="info-symbol">--</p></div>
-                        <div class="info-item"><span>Sector</span><p id="info-sector">--</p></div>
-                        <div class="info-item"><span>Industry</span><p id="info-industry">--</p></div>
-                        <div class="info-item"><span>Website</span><p><a id="info-website" href="#" target="_blank">--</a></p></div>
+                    <div id="macd-chart" class="tv-chart-sub"></div>
+                </div>
+            </section>
+
+            <!-- Fundamentals & 52W Range -->
+            <section class="card">
+                <div class="card-head-inline">
+                    <h2>Key Fundamentals &amp; Valuation</h2>
+                    <div class="range-52w-wrap">
+                        <span class="mono range-52w-label">52W Low <strong id="range-52w-low">--</strong></span>
+                        <div class="range-52w-track">
+                            <div class="range-52w-fill" id="range-52w-fill"></div>
+                            <div class="range-52w-marker" id="range-52w-marker"></div>
+                        </div>
+                        <span class="mono range-52w-label">52W High <strong id="range-52w-high">--</strong></span>
                     </div>
-                    <p id="info-summary" class="company-summary">...</p>
                 </div>
 
                 <div class="metrics-grid">
-                    <div class="card metric-card"><h3>Market Cap</h3><p id="metric-marketCap">--</p></div>
-                    <div class="card metric-card"><h3>P/E Ratio</h3><p id="metric-peRatio">--</p></div>
-                    <div class="card metric-card"><h3>EPS</h3><p id="metric-eps">--</p></div>
-                    <div class="card metric-card"><h3>Div. Yield</h3><p id="metric-divYield">--</p></div>
-                    <div class="card metric-card"><h3>52W High</h3><p id="metric-52wHigh">--</p></div>
-                    <div class="card metric-card"><h3>52W Low</h3><p id="metric-52wLow">--</p></div>
-                    <div class="card metric-card"><h3>Avg Volume</h3><p id="metric-avgVolume">--</p></div>
-                    <div class="card metric-card"><h3>Beta</h3><p id="metric-beta">--</p></div>
+                    <div class="metric-tile"><span>Market Cap</span><strong class="mono" id="metric-marketCap">--</strong></div>
+                    <div class="metric-tile"><span>P/E Ratio</span><strong class="mono" id="metric-peRatio">--</strong></div>
+                    <div class="metric-tile"><span>EPS (TTM)</span><strong class="mono" id="metric-eps">--</strong></div>
+                    <div class="metric-tile"><span>Div. Yield</span><strong class="mono" id="metric-divYield">--</strong></div>
+                    <div class="metric-tile"><span>Price / Book</span><strong class="mono" id="metric-pb">--</strong></div>
+                    <div class="metric-tile"><span>ROE</span><strong class="mono" id="metric-roe">--</strong></div>
+                    <div class="metric-tile"><span>Avg Volume</span><strong class="mono" id="metric-avgVolume">--</strong></div>
+                    <div class="metric-tile"><span>Beta</span><strong class="mono" id="metric-beta">--</strong></div>
                 </div>
 
-                <div class="similar-news-grid">
-                    <div class="card">
-                        <div class="card-header">
-                            <h2 id="similar-stocks-title">Similar Stocks</h2>
+                <!-- Analyst Consensus & Shareholding Pattern -->
+                <div class="insights-split">
+                    <div class="insight-box">
+                        <div class="insight-head">
+                            <span>Analyst Consensus</span>
+                            <span class="consensus-badge" id="analyst-badge">--</span>
                         </div>
-                        <div id="similar-stocks-list" class="similar-stocks-list"></div>
+                        <div class="analyst-targets mono" id="analyst-targets">
+                            <span>Low: <strong>--</strong></span>
+                            <span>Mean Target: <strong>--</strong></span>
+                            <span>High: <strong>--</strong></span>
+                        </div>
                     </div>
-                    
-                    <div class="card">
-                        <div class="card-header">
-                            <h2>Latest News</h2>
+                    <div class="insight-box">
+                        <div class="insight-head">
+                            <span>Shareholding Pattern</span>
+                            <span class="card-subtitle" id="inst-count">--</span>
                         </div>
-                        <div id="news-container" class="news-list"></div>
+                        <div class="share-bar" id="share-bar"></div>
+                        <div class="share-legend mono" id="share-legend">
+                            <span>Promoters: --</span>
+                            <span>Institutions: --</span>
+                            <span>Public: --</span>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </section>
+
+            <!-- Stock Scorecard & Automated Pros / Cons -->
+            <section class="card">
+                <div class="card-head-inline">
+                    <div>
+                        <h2>Stock Scorecard &amp; Key Insights</h2>
+                        <span class="card-subtitle">Automated fundamental &amp; technical health check</span>
+                    </div>
+                    <div class="scorecard-pills" id="scorecard-pills"></div>
+                </div>
+                <div class="pros-cons-grid">
+                    <div class="pc-box pros">
+                        <h3>Strengths (Pros)</h3>
+                        <ul id="pros-list"><li>Analyzing metrics...</li></ul>
+                    </div>
+                    <div class="pc-box cons">
+                        <h3>Risks (Cons)</h3>
+                        <ul id="cons-list"><li>Analyzing metrics...</li></ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Quarterly Revenue & Net Profit -->
+            <section class="card">
+                <div class="card-head-inline">
+                    <div>
+                        <h2>Quarterly Financials</h2>
+                        <span class="card-subtitle">Revenue vs Net Profit (Last 4 Quarters)</span>
+                    </div>
+                    <div class="fin-legend">
+                        <span class="fin-leg-item"><i class="dot-rev"></i> Revenue</span>
+                        <span class="fin-leg-item"><i class="dot-prof"></i> Net Profit</span>
+                    </div>
+                </div>
+                <div id="quarterly-chart" class="quarterly-chart-wrap">
+                    <div class="empty-state">Loading quarterly financials...</div>
+                </div>
+            </section>
+
+            <!-- Company Profile -->
+            <section class="card">
+                <div class="card-head-inline">
+                    <h2 id="company-name">About Company</h2>
+                    <a id="info-website" href="#" target="_blank" rel="noopener noreferrer" class="website-link">--</a>
+                </div>
+                <div class="summary-signals-row" id="summary-signals-row">
+                    <span class="signal-pill" id="sig-trend">Trend: --</span>
+                    <span class="signal-pill" id="sig-rsi">RSI: --</span>
+                    <span class="signal-pill" id="sig-macd">MACD: --</span>
+                    <span class="signal-pill" id="sig-52w">52W High: --</span>
+                </div>
+                <div class="profile-meta">
+                    <span>Industry: <strong id="info-industry">--</strong></span>
+                </div>
+                <p id="info-summary" class="company-summary">Loading company profile...</p>
+            </section>
+
+            <!-- Sector Peers & Latest News -->
+            <section class="bottom-grid">
+                <div class="card">
+                    <div class="card-head-inline">
+                        <h2 id="similar-stocks-title">Sector Peers</h2>
+                        <span class="card-subtitle">Click to inspect</span>
+                    </div>
+                    <div id="similar-stocks-list" class="peers-list"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head-inline">
+                        <h2>Latest Market News</h2>
+                        <span class="card-subtitle">Live Feed</span>
+                    </div>
+                    <div id="news-container" class="news-list"></div>
+                </div>
+            </section>
         </main>
-        
-        <footer class="main-footer">
-            <p>&copy; 2025 StockXpert | A Stock Analysis</p>
-            <p class="disclaimer">Data provided by Yahoo Finance. Not financial advice.</p>
-        </footer>
     </div>
+
+    <!-- Add Holding Modal -->
+    <div class="modal-backdrop" id="holding-modal" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <div class="modal-header">
+                <h3 id="modal-title">Add Portfolio Holding</h3>
+                <button id="close-modal-btn" class="btn-ghost btn-xs" aria-label="Close">✕</button>
+            </div>
+            <form id="add-holding-form" class="modal-form">
+                <div class="form-field">
+                    <label for="holding-symbol">NSE Symbol</label>
+                    <input type="text" id="holding-symbol" placeholder="e.g. RELIANCE" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="holding-qty">Quantity</label>
+                        <input type="number" id="holding-qty" min="1" step="1" placeholder="10" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="holding-buy-price">Avg Buy Price (₹)</label>
+                        <input type="number" id="holding-buy-price" min="0.01" step="0.01" placeholder="1250.00" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="cancel-modal-btn" class="btn-outline btn-sm">Cancel</button>
+                    <button type="submit" class="btn-primary btn-sm">Save Holding</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Expanded Chart Modal (Maximize / Minimize) -->
+    <div class="modal-backdrop" id="chart-expand-modal" hidden>
+        <div class="modal-card modal-expand-card" role="dialog" aria-modal="true" aria-labelledby="expand-modal-title">
+            <div class="modal-header">
+                <div>
+                    <h3 id="expand-modal-title">Expanded Chart</h3>
+                    <span class="card-subtitle">Scroll to zoom &middot; Drag to pan</span>
+                </div>
+                <div class="chart-actions" data-chart-target="expanded">
+                    <button class="chart-act-btn" data-act="zoom-out" title="Zoom Out">−</button>
+                    <button class="chart-act-btn" data-act="zoom-in" title="Zoom In">+</button>
+                    <button class="chart-act-btn" data-act="reset" title="Reset View">⟲</button>
+                    <button id="close-expand-modal-btn" class="btn-outline btn-xs" title="Minimize">⤡ Minimize</button>
+                </div>
+            </div>
+            <div id="expanded-chart-container" class="tv-chart-expanded"></div>
+        </div>
+    </div>
+
+    <footer class="site-footer">
+        <p><strong>StockXpert</strong> &middot; Indian Equity Terminal &middot; Disclaimer: Market prices, fundamentals, and news are sourced from public third-party feeds (Yahoo Finance / NSE / Google News) and predefined sector mappings. Data may be delayed or cached. For educational &amp; analytical use only — not financial advice.</p>
+    </footer>
 </body>
 </html>
