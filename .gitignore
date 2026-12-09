@@ -245,3 +245,6 @@ pids
 cache/
 *.cache
 .vercel
+
+# Local resume context file (not for repo)
+RESUME_PROJECT_CONTEXT.txt
